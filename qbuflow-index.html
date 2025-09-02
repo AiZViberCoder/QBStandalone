@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QBStandalone - Sistema de Facturación</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            padding: 40px;
+            text-align: center;
+            max-width: 800px;
+            width: 90%;
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 2.5em;
+        }
+        .status {
+            display: inline-block;
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-weight: bold;
+            margin: 20px 0;
+        }
+        .status.online {
+            background: #d4edda;
+            color: #155724;
+        }
+        .status.offline {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        .api-links {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin: 30px 0;
+        }
+        .api-link {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            text-decoration: none;
+            color: #333;
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+        }
+        .api-link:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+            border-color: #667eea;
+        }
+        .api-link h3 {
+            margin: 0 0 10px 0;
+            color: #667eea;
+        }
+        .back-link {
+            margin-top: 30px;
+        }
+        .back-link a {
+            color: #667eea;
+            text-decoration: none;
+            font-weight: bold;
+        }
+        .back-link a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📊 QBStandalone</h1>
+        <p>Sistema de facturación y gestión de transacciones con QuickBooks</p>
+        
+        <div class="status" id="backend-status">Verificando...</div>
+        
+        <div class="api-links">
+            <a href="/qbuflow/api/health" class="api-link" target="_blank">
+                <h3>🏥 Health Check</h3>
+                <p>Estado del sistema</p>
+            </a>
+            <a href="/qbuflow/api/docs" class="api-link" target="_blank">
+                <h3>📚 API Docs</h3>
+                <p>Documentación de la API</p>
+            </a>
+            <a href="/qbuflow/api/invoicing/preview" class="api-link" target="_blank">
+                <h3>📋 Preview</h3>
+                <p>Sistema de preview de facturas</p>
+            </a>
+            <a href="/qbuflow/api/quickbooks/oauth" class="api-link" target="_blank">
+                <h3>🔗 QuickBooks</h3>
+                <p>Integración OAuth</p>
+            </a>
+        </div>
+        
+        <div class="back-link">
+            <a href="/">← Volver al Portal</a>
+        </div>
+    </div>
+
+    <script>
+        // Verificar estado del backend
+        async function checkBackendStatus() {
+            const statusElement = document.getElementById('backend-status');
+            try {
+                const response = await fetch('/qbuflow/api/health');
+                if (response.ok) {
+                    statusElement.textContent = '✅ Backend Online';
+                    statusElement.className = 'status online';
+                } else {
+                    statusElement.textContent = '❌ Backend Offline';
+                    statusElement.className = 'status offline';
+                }
+            } catch (error) {
+                statusElement.textContent = '❌ Backend Offline';
+                statusElement.className = 'status offline';
+            }
+        }
+        
+        checkBackendStatus();
+        setInterval(checkBackendStatus, 30000);
+    </script>
+</body>
+</html> 

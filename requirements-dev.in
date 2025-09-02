@@ -1,0 +1,12 @@
+-c requirements.txt
+
+# For testing
+pytest
+pytest-asyncio
+
+# For code quality
+ruff
+mypy
+
+# For dependency management
+pip-tools

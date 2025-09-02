@@ -1,0 +1,38 @@
+# Framework
+fastapi
+uvicorn[standard]
+gunicorn
+
+# Database
+sqlalchemy
+alembic
+psycopg2-binary
+SQLAlchemy-Utils
+
+# Data & Config
+pydantic
+pydantic-settings
+python-dotenv
+
+# External Services & HTTP
+requests
+httpx
+intuit-oauth
+quickbooks-python
+redis
+
+# Security
+python-jose[cryptography]
+passlib[bcrypt]
+itsdangerous
+
+# Monitoring
+prometheus-client
+prometheus-fastapi-instrumentator
+
+# Other
+structlog
+pandas
+slowapi
+psutil
+tenacity

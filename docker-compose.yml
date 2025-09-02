@@ -1,0 +1,284 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: uflow_postgres
+    environment:
+      POSTGRES_DB: uflow_invoicing
+      POSTGRES_USER: uflow_user
+      POSTGRES_PASSWORD: SecurePassword123!
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-scripts:/docker-entrypoint-initdb.d
+    networks:
+      - uflow_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U uflow_user -d uflow_invoicing"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: uflow_redis
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - uflow_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  uflow-invoicing:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: uflow_invoicing_app
+    command: ["python", "-m", "uvicorn", "main_with_auth:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      # Database Configuration
+      UFLOW_DB_HOST: postgres
+      UFLOW_DB_PORT: 5432
+      UFLOW_DB_NAME: uflow_invoicing
+      UFLOW_DB_USER: uflow_user
+      UFLOW_DB_PASSWORD: SecurePassword123!
+      
+      # Environment
+      ENVIRONMENT: development
+      DEBUG: "true"
+      
+      # External Database Configuration (placeholder - to be configured per deployment)
+      EXTERNAL_DB_HOST: ${EXTERNAL_DB_HOST?External database host is required}
+      EXTERNAL_DB_PORT: ${EXTERNAL_DB_PORT:-5432}
+      EXTERNAL_DB_NAME: ${EXTERNAL_DB_NAME?External database name is required}
+      EXTERNAL_DB_USER: ${EXTERNAL_DB_USER?External database user is required}
+      EXTERNAL_DB_PASSWORD: ${EXTERNAL_DB_PASSWORD?External database password is required}
+      EXTERNAL_DB_DRIVER: ${EXTERNAL_DB_DRIVER:-postgresql}
+      
+      # Redis Configuration
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: 0
+      REDIS_MAX_CONNECTIONS: 20
+      REDIS_SOCKET_TIMEOUT: 30
+      
+      # QuickBooks Configuration
+      QUICKBOOKS_CLIENT_ID: ${QUICKBOOKS_CLIENT_ID?QuickBooks client ID is required}
+      QUICKBOOKS_CLIENT_SECRET: ${QUICKBOOKS_CLIENT_SECRET?QuickBooks client secret is required}
+      QUICKBOOKS_REDIRECT_URI: ${QUICKBOOKS_REDIRECT_URI?QuickBooks redirect URI is required}
+      QUICKBOOKS_ENVIRONMENT: ${QUICKBOOKS_ENVIRONMENT:-sandbox}
+      QUICKBOOKS_SCOPE: ${QUICKBOOKS_SCOPE:-com.intuit.quickbooks.accounting}
+      QUICKBOOKS_BASE_URL: ${QUICKBOOKS_BASE_URL:-https://sandbox-quickbooks.api.intuit.com}
+      QUICKBOOKS_DISCOVERY_URL: ${QUICKBOOKS_DISCOVERY_URL:-https://appcenter.intuit.com/api/v1/OpenID_sandbox}
+      QUICKBOOKS_RATE_LIMIT: ${QUICKBOOKS_RATE_LIMIT:-100}
+      
+      # LLM Service Configuration
+      LLM_SERVICE_URL: ${LLM_SERVICE_URL?LLM service URL is required}
+      LLM_API_KEY: ${LLM_API_KEY?LLM API key is required}
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-30}
+      LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-3}
+      VLLM_MODEL: ${VLLM_MODEL:-meta-llama/Llama-2-7b-chat-hf}
+      VLLM_MAX_TOKENS: ${VLLM_MAX_TOKENS:-2048}
+      VLLM_TEMPERATURE: ${VLLM_TEMPERATURE:-0.1}
+      LLM_MIN_CONFIDENCE: ${LLM_MIN_CONFIDENCE:-0.8}
+      LLM_VALIDATION_THRESHOLD: ${LLM_VALIDATION_THRESHOLD:-0.9}
+      
+      # Security Configuration
+      SECRET_KEY: ${SECRET_KEY?Application secret key is required}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-7}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY?Encryption key is required}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:80,http://frontend}
+      
+      # Application Configuration
+      APP_NAME: ${APP_NAME:-UFlow Invoicing System}
+      APP_VERSION: ${APP_VERSION:-1.0.0}
+      API_PREFIX: ${API_PREFIX:-/api/v1}
+      DOCS_URL: ${DOCS_URL:-/docs}
+      REDOC_URL: ${REDOC_URL:-/redoc}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-%(asctime)s - %(name)s - %(levelname)s - %(message)s}
+      BATCH_SIZE: ${BATCH_SIZE:-100}
+      MAX_WORKERS: ${MAX_WORKERS:-4}
+      PROCESSING_TIMEOUT: ${PROCESSING_TIMEOUT:-300}
+      
+      # Monitoring Configuration
+      ENABLE_METRICS: ${ENABLE_METRICS:-true}
+      METRICS_PORT: ${METRICS_PORT:-8001}
+      HEALTH_CHECK_INTERVAL: ${HEALTH_CHECK_INTERVAL:-30}
+      ERROR_RATE_THRESHOLD: ${ERROR_RATE_THRESHOLD:-0.05}
+      LATENCY_THRESHOLD: ${LATENCY_THRESHOLD:-30}
+      MEMORY_THRESHOLD: ${MEMORY_THRESHOLD:-0.8}
+      BACKUP_ENABLED: ${BACKUP_ENABLED:-true}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      
+    ports:
+      - "8000:8000"
+      - "8001:8001"  # Metrics port
+    volumes:
+      - ./app:/app/app:ro
+      - ./alembic:/app/alembic:ro
+      - ./alembic.ini:/app/alembic.ini:ro
+      - app_backups:/app/backups
+    networks:
+      - uflow_network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '1.0'
+        reservations:
+          memory: 512M
+          cpus: '0.5'
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=100m
+      - /app/logs:rw,noexec,nosuid,size=50m
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: uflow_frontend
+    ports:
+      - "3000:80"
+    networks:
+      - uflow_network
+    depends_on:
+      uflow-invoicing:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
+        reservations:
+          memory: 256M
+          cpus: '0.25'
+
+  nginx:
+    image: nginx:alpine
+    container_name: uflow_nginx
+    ports:
+      - "8080:80"
+      - "8443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+    networks:
+      - uflow_network
+    depends_on:
+      frontend:
+        condition: service_healthy
+      uflow-invoicing:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.25'
+        reservations:
+          memory: 128M
+          cpus: '0.1'
+
+  # Optional: pgAdmin for database management (development only)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: uflow_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL?pgAdmin email is required for development}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD?pgAdmin password is required for development}
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    networks:
+      - uflow_network
+    depends_on:
+      - postgres
+    profiles:
+      - dev
+    restart: unless-stopped
+
+  # Optional: Redis Commander for Redis management (development only)
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: uflow_redis_commander
+    environment:
+      REDIS_HOSTS: local:redis:6379
+      HTTP_USER: ${REDIS_COMMANDER_USER?Redis Commander user is required for development}
+      HTTP_PASSWORD: ${REDIS_COMMANDER_PASSWORD?Redis Commander password is required for development}
+    ports:
+      - "8081:8081"
+    networks:
+      - uflow_network
+    depends_on:
+      - redis
+    profiles:
+      - dev
+    restart: unless-stopped
+
+networks:
+  uflow_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  pgadmin_data:
+    driver: local
+  app_logs:
+    driver: local
+  app_backups:
+    driver: local
